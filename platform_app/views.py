@@ -1,4 +1,5 @@
 """Serve the Rwanda pilot and its setup, computation and inspection APIs. Local pilot inputs are required; missing data are not imputed."""
+from .runtime_paths import data_root, runs_root
 import json
 import uuid
 import hashlib
@@ -20,7 +21,7 @@ from .result_tools import filter_cells, preview_png
 
 def result_view(request, run_id):
     """Inspect an existing pilot score raster or return a filtered preview; validate percentages and WGS84 coordinates."""
-    path = settings.BASE_DIR / 'runs' / str(run_id) / 'similarity.tif'
+    path = runs_root() / str(run_id) / 'similarity.tif'
     if not path.is_file():
         return JsonResponse({'error':'Result not found.'},status=404)
     try:
@@ -54,7 +55,7 @@ def compute_api(request):
     try:
         payload = json.loads(request.body)
         run_id = uuid.uuid4()
-        directory = settings.BASE_DIR / 'runs' / str(run_id)
+        directory = runs_root() / str(run_id)
         result = compute(payload, configuration(), catalogue(), directory)
         result['result_url'] = f'/api/results/{run_id}/'
         result['files'] = {name: f'/runs/{run_id}/{name}' for name in ('similarity.png', 'similarity.tif', 'metadata.json')}
@@ -70,7 +71,7 @@ def run_file(request, run_id, filename):
     from django.http import Http404
     if filename not in ('similarity.png', 'similarity.tif', 'metadata.json'):
         raise Http404
-    path = settings.BASE_DIR / 'runs' / str(run_id) / filename
+    path = runs_root() / str(run_id) / filename
     if not path.is_file():
         raise Http404
     return FileResponse(path.open('rb'), as_attachment=filename != 'similarity.png', filename=filename)
@@ -78,13 +79,13 @@ def run_file(request, run_id, filename):
 
 def configuration():
     """Read the local Rwanda pilot configuration; no configuration is inferred when the file is missing."""
-    return json.loads((settings.BASE_DIR / 'data' / 'pilot.json').read_text(encoding='utf-8'))
+    return json.loads((data_root() / 'pilot.json').read_text(encoding='utf-8'))
 
 
 def catalogue():
     """Load the effective variety catalogue with reviewed reference precedence."""
     from .reference_catalogue import load_catalogue
-    return load_catalogue(settings.BASE_DIR)
+    return load_catalogue(settings.BASE_DIR, data_dir=data_root())
 
 
 @require_POST
@@ -158,7 +159,7 @@ def analyse(request):
             raise ValueError('Please acknowledge the experimental status of this analysis.')
         if not all(l.get('confirmed') for l in cfg['layers']):
             raise ValueError('Analysis weights and normalization coefficients still need to be defined.')
-        run = settings.BASE_DIR / 'runs' / str(uuid.uuid4())
+        run = runs_root() / str(uuid.uuid4())
         result = static_similarity(cfg['layers'], float(request.POST['longitude']), float(request.POST['latitude']), run / 'similarity.tif')
         metadata = {'configuration': cfg, 'reference': {'longitude': request.POST['longitude'], 'latitude': request.POST['latitude']}, 'method': 'Static similarity only; not a validated Shangi suitability map', 'result': result}
         (run / 'metadata.json').write_text(json.dumps(metadata, indent=2, ensure_ascii=False), encoding='utf-8')

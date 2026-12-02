@@ -92,7 +92,10 @@ $AllowedFiles = @(
 $ProtectedFiles = @(
     'README.md', '.gitignore', 'sync_to_clean_copy.ps1',
     'tests/test_engine.py', 'tests/test_variety_screen.py', 'tests/test_temperature_tab.py',
-    'tests/test_reference_catalogue.py'
+    'tests/test_reference_catalogue.py',
+    # Deployment glue must be merged manually, not overwritten by the old workstation.
+    'requirements.txt', 'manage.py', 'platform_app/settings.py',
+    'platform_app/africa_demo.py', 'platform_app/reference_catalogue.py', 'platform_app/views.py'
 )
 $ExcludedDirectories = @('.git', 'data', 'runs', '.venv', 'venv', 'env', '__pycache__', '.pytest_cache', '.agents', '.codex', '.aws')
 $BlockedExtensions = @('.xlsx', '.xls', '.csv', '.tsv', '.tif', '.tiff', '.gpkg', '.nc', '.npz', '.npy', '.zip', '.pdf', '.docx', '.jpg', '.pem', '.key', '.sqlite3')
@@ -233,7 +236,7 @@ try {
     foreach ($file in $cleanFiles) {
         $relative = Get-RelativeName $cleanRoot $file.FullName
         if ($relative -notin $AllowedFiles -and $relative -notin $ProtectedFiles) { $unlistedClean += $relative }
-        if ($file.Name -like '.env*' -or $file.Extension -in $BlockedExtensions -or $file.Name -match '(?i)catalogue.*\.json$') {
+        if (($file.Name -like '.env*' -and $file.Name -ne '.env.example') -or $file.Extension -in $BlockedExtensions -or $file.Name -match '(?i)catalogue.*\.json$') {
             $hits += "${relative}: fichier prive potentiel, ne pas ajouter a Git"
             continue
         }

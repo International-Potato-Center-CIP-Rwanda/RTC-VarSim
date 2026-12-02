@@ -2,9 +2,15 @@ Spatial variety best bet location mapping
 
 # RTC VarSim
 
-**Research code, release v1.0.0.** RTC VarSim compares environmental data with potato and sweetpotato variety criteria across Africa. A source-only clone needs authorized local inputs (see “Data”) before it can display research results.
+**Research code, release v1.1.0.** RTC VarSim compares environmental data with potato and sweetpotato variety criteria across Africa. A source-only clone needs authorized local inputs (see “Data”) before it can display research results.
 
-Django research platform for potato and sweetpotato variety criteria across Africa. The main interface is `/demo/`; `/` retains the Rwanda pilot. Results are exploratory criteria checks, not validated crop suitability or yield predictions.
+Django research platform for potato and sweetpotato variety criteria across Africa. The main interface is `/demo/`. Production redirects `/` to `/demo/`; development retains the Rwanda pilot. Results are exploratory criteria checks, not validated crop suitability or yield predictions.
+
+## Server deployment (v1.1.0)
+
+See [DEPLOY.md](DEPLOY.md) for the CIP IT handover, external runtime inputs, environment variables, HTTPS reverse proxy, Windows Waitress, Linux Gunicorn and optional Docker deployment. The v1.0.0 tag remains unchanged.
+
+Runtime data are supplied separately through OneDrive, never through this repository. The bundle separates public-source environmental inputs from internal catalogues. Keep the server private while the internal catalogue is in use. Unpublished trials and the variety-source inventory are excluded from the runtime bundle.
 
 ## Project method
 

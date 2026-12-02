@@ -5,8 +5,9 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent.parent
 # Development fallback only. Set DJANGO_SECRET_KEY before any deployment.
 SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY') or 'INSECURE-DEVELOPMENT-ONLY-DO-NOT-DEPLOY'
-DEBUG = False
-ALLOWED_HOSTS = ['localhost', '127.0.0.1', 'testserver']
+DEBUG = os.environ.get('DJANGO_DEBUG', '0').lower() in ('1', 'true')
+ALLOWED_HOSTS = [host.strip() for host in os.environ.get(
+    'DJANGO_ALLOWED_HOSTS', 'localhost,127.0.0.1,testserver').split(',') if host.strip()]
 ROOT_URLCONF = 'platform_app.urls'
 INSTALLED_APPS = []
 MIDDLEWARE = ['django.middleware.security.SecurityMiddleware', 'django.middleware.csrf.CsrfViewMiddleware', 'django.middleware.clickjacking.XFrameOptionsMiddleware']

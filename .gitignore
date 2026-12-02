@@ -1,6 +1,8 @@
 # Private research inputs and generated output: never commit.
 /data/*
 /runs/
+/review/
+/handover/
 /assets/*.json
 /assets/*.png
 /assets/*.jpg
@@ -29,8 +31,12 @@ __pycache__/
 tmp*/
 .env
 .env.*
+!.env.example
 *.pem
 *.key
 *.sqlite3
 Thumbs.db
 .DS_Store
+
+# Private runtime archive, inventory and checksum handoff: never publish.
+RTC-VarSim-runtime-*

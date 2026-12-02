@@ -16,6 +16,7 @@ from django.shortcuts import render
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_POST
 from .monthly import analysis_months, monthly_similarity
+from .runtime_paths import data_root, runs_root, job_folder
 from .reference_catalogue import load_catalogue, UNAVAILABLE_RANGES
 from .result_tools import criterion_count_preview_png, preview_png, range_class_preview_png
 from .variety_screen import calculation_profile, annual_rainfall_range_screen, combine_criteria, cycle_days_upper_bound, cycle_months, temperature_range_screen
@@ -23,24 +24,24 @@ from .variety_screen import calculation_profile, annual_rainfall_range_screen, c
 @lru_cache(maxsize=1)
 def dataset():
     """Load the sampled Africa monthly array and its display transform; derive the active job directory from plan, mask and inventory."""
-    base=settings.BASE_DIR
-    plan=json.loads((base/'data/africa-tiles.json').read_text())
-    inventory=(base/'data/africa-1991-2020-inventory.json').read_text()
-    mask=(base/'data/africa-extraction-mask.geojson').read_text()
+    base=data_root()
+    plan=json.loads((base/'africa-tiles.json').read_text())
+    inventory=(base/'africa-1991-2020-inventory.json').read_text()
+    mask=(base/'africa-extraction-mask.geojson').read_text()
     signature=hashlib.sha256((json.dumps(plan,sort_keys=True)+mask+inventory).encode()).hexdigest()[:16]
-    with np.load(base/'data/demo-climate/monthly.npz') as z:
+    with np.load(base/'demo-climate/monthly.npz') as z:
         values=z['values']; row=int(z['row']); col=int(z['col']); step=int(z['step'])
     affine=rasterio.Affine(*plan['transform'][:6])
     # The display cells cover step-sized blocks and their centres align with
     # the centres of the source pixels sampled at STEP//2.
     display_affine=affine*rasterio.Affine.translation(col+0.5,row+0.5)*rasterio.Affine.scale(step)
-    return values,display_affine,plan,row,col,step,base/'data/africa-jobs'/signature
+    return values,display_affine,plan,row,col,step,base/'africa-jobs'/signature
 
 @lru_cache(maxsize=1)
 def africa_land_mask():
     """Rasterize the Africa extraction polygons on the sampled display grid."""
     values,affine,_,_,_,_,_=dataset()
-    geo=json.loads((settings.BASE_DIR/'data/africa-extraction-mask.geojson').read_text(encoding='utf-8'))
+    geo=json.loads((data_root()/'africa-extraction-mask.geojson').read_text(encoding='utf-8'))
     geometries=[]
     def collect(geom):
         """Collect polygonal members of a GeoJSON geometry for rasterization of the African land mask."""
@@ -62,8 +63,7 @@ PH_SOURCE='SoilGrids (ISRIC), pH (H₂O), 0–30 cm, thickness-weighted mean'
 def africa_ph_display():
     """Read pH on the same sampled CHELSA cells used by the climate display."""
     values,_,plan,row0,col0,step,_=dataset()
-    base=settings.BASE_DIR
-    root=base/'data/soil-ph-0-30-diagnostic'
+    root=data_root()/'soil-ph-0-30-diagnostic'
     tile_paths=[root/f"ph_0-30cm_provisional_r{tile['row']}-c{tile['col']}.tif" for tile in plan['tiles']]
     if any(not path.is_file() for path in tile_paths):
         raise FileNotFoundError('The Africa-wide SoilGrids pH 0–30 cm tiles are incomplete.')
@@ -92,7 +92,7 @@ def point(lon,lat):
         for m in range(1,13):
             marker=job_root/f"r{tile['row']}-c{tile['col']}-{v}-{m:02d}.json"
             job=json.loads(marker.read_text())
-            with rasterio.open(Path(job['folder'])/'africa-mean.tif') as src:
+            with rasterio.open(job_folder(job)/'africa-mean.tif') as src:
                 x=src.read(1,window=Window(col-tile['col'],row-tile['row'],1,1),masked=True)
                 if not np.ma.getmaskarray(x).all():values[vi,m-1]=float(x[0,0])
     if not np.isfinite(values).all():raise ValueError('This site has missing climate data. Choose another land point.')
@@ -101,7 +101,7 @@ def point(lon,lat):
 @ensure_csrf_cookie
 def home(request):
     """Render the Africa demo with effective variety records and the current local data readiness state."""
-    catalogue=load_catalogue(settings.BASE_DIR)
+    catalogue=load_catalogue(settings.BASE_DIR, data_dir=data_root())
     crop=request.GET.get('crop','sweetpotato')
     if crop not in ('potato','sweetpotato'):
         crop='sweetpotato'
@@ -134,7 +134,7 @@ def result_file(request,run_id,filename):
     from django.http import FileResponse, Http404
     if filename not in ('similarity.png','similarity.tif','metadata.json','temperature-range.png','temperature-range.tif','temperature-range.json','criterion-range.png','criterion-range.tif','criterion-range.json','summary.png','summary.tif','summary.json'):
         raise Http404
-    path=settings.BASE_DIR/'runs'/str(run_id)/filename
+    path=runs_root()/str(run_id)/filename
     if not path.is_file(): raise Http404
     return FileResponse(path.open('rb'),as_attachment=filename!='similarity.png',filename=filename)
 
@@ -145,7 +145,7 @@ def sample_result(request,run_id):
         lon=float(request.GET['longitude']);lat=float(request.GET['latitude'])
         if not math.isfinite(lon+lat) or not -180<=lon<=180 or not -90<=lat<=90:
             raise ValueError('Invalid coordinates.')
-        path=settings.BASE_DIR/'runs'/str(run_id)/'similarity.tif'
+        path=runs_root()/str(run_id)/'similarity.tif'
         if not path.is_file(): return JsonResponse({'error':'This result is no longer available.'},status=404)
         with rasterio.open(path) as src:
             row,col=src.index(lon,lat)
@@ -166,7 +166,7 @@ def sample_temperature_range(request,run_id):
         lon=float(request.GET['longitude']);lat=float(request.GET['latitude'])
         if not math.isfinite(lon+lat) or not -180<=lon<=180 or not -90<=lat<=90:
             raise ValueError('Invalid coordinates.')
-        path=settings.BASE_DIR/'runs'/str(run_id)/'temperature-range.tif'
+        path=runs_root()/str(run_id)/'temperature-range.tif'
         if not path.is_file(): return JsonResponse({'error':'This result is no longer available.'},status=404)
         with rasterio.open(path) as src:
             row,col=src.index(lon,lat)
@@ -195,7 +195,7 @@ def screen_variety_temperature(request):
         p=json.loads(request.body)
         planting_month=int(p['planting_month'])
         variety_id=str(p['variety_id'])
-        catalogue=load_catalogue(settings.BASE_DIR)
+        catalogue=load_catalogue(settings.BASE_DIR, data_dir=data_root())
         variety=next((v for v in catalogue['records'] if v['id']==variety_id),None)
         if variety is None: raise ValueError('Choose a variety from the catalogue.')
         if variety.get('reference_only'): return JsonResponse({'status':'not_evaluable','reason':UNAVAILABLE_RANGES})
@@ -218,7 +218,7 @@ def screen_variety_temperature(request):
         finite_selected=np.isfinite(selected_month_values)
         denominator=int(finite_selected.sum())
         upper_exceedance_pct=100*int(((selected_month_values>upper)&finite_selected).sum())/denominator if denominator else 0.0
-        identifier=uuid.uuid4();folder=settings.BASE_DIR/'runs'/str(identifier);folder.mkdir(parents=True)
+        identifier=uuid.uuid4();folder=runs_root()/str(identifier);folder.mkdir(parents=True)
         with rasterio.open(folder/'temperature-range.tif','w',driver='GTiff',height=screen.shape[0],width=screen.shape[1],count=1,dtype='float32',crs='EPSG:4326',transform=affine,nodata=-9999,compress='deflate') as dst:
             dst.write(np.where(np.isfinite(screen),screen,-9999),1)
             dst.update_tags(variety_id=variety_id,variety_name=variety['name'],lower_c=lower,upper_c=upper,months=json.dumps(months),month_count=len(months),planting_month=planting_month,cycle_days=cycle_days,cycle_source=variety['field_sources']['cycle_days'],method='fraction of monthly mean temperatures in range across whole calendar months touched by the upper-bound crop cycle')
@@ -241,7 +241,7 @@ def screen_variety_criterion(request):
         if criterion not in ('annual_rainfall','soil_ph'):
             raise ValueError('Choose annual rainfall or soil pH.')
         variety_id=str(p['variety_id'])
-        catalogue=load_catalogue(settings.BASE_DIR)
+        catalogue=load_catalogue(settings.BASE_DIR, data_dir=data_root())
         variety=next((v for v in catalogue['records'] if v['id']==variety_id),None)
         if variety is None: raise ValueError('Choose a variety from the catalogue.')
         if variety.get('reference_only'): return JsonResponse({'status':'not_evaluable','reason':UNAVAILABLE_RANGES})
@@ -282,7 +282,7 @@ def screen_variety_criterion(request):
         valid_cells=int(np.isfinite(screened).sum())
         class_counts={str(code):int((screened==code).sum()) for code in range(3)}
         inside=class_counts['1']
-        identifier=uuid.uuid4();folder=settings.BASE_DIR/'runs'/str(identifier);folder.mkdir(parents=True)
+        identifier=uuid.uuid4();folder=runs_root()/str(identifier);folder.mkdir(parents=True)
         profile.update(height=screened.shape[0],width=screened.shape[1],transform=transform)
         with rasterio.open(folder/'criterion-range.tif','w',**profile) as dst:
             dst.write(np.where(np.isfinite(screened),screened,255).astype('uint8'),1)
@@ -302,7 +302,7 @@ def screen_variety_summary(request):
     """Count the three independent checks; code 4 is explicitly not evaluable."""
     try:
         p=json.loads(request.body);variety_id=str(p['variety_id'])
-        catalogue=load_catalogue(settings.BASE_DIR)
+        catalogue=load_catalogue(settings.BASE_DIR, data_dir=data_root())
         variety=next((v for v in catalogue['records'] if v['id']==variety_id),None)
         if variety is None: raise ValueError('Choose a variety from the catalogue.')
         if variety.get('reference_only'): return JsonResponse({'status':'not_evaluable','reason':UNAVAILABLE_RANGES})
@@ -330,7 +330,7 @@ def screen_variety_summary(request):
             valid=np.isfinite(criterion)&land
             satisfied=(criterion>=1)&valid
             per_criterion[name]={'valid_cells':int(valid.sum()),'satisfied_cells':int(satisfied.sum()),'share_satisfied_pct':100*int(satisfied.sum())/int(valid.sum()) if valid.any() else None}
-        identifier=uuid.uuid4();folder=settings.BASE_DIR/'runs'/str(identifier);folder.mkdir(parents=True)
+        identifier=uuid.uuid4();folder=runs_root()/str(identifier);folder.mkdir(parents=True)
         profile=dict(driver='GTiff',height=codes.shape[0],width=codes.shape[1],count=1,dtype='uint8',crs='EPSG:4326',transform=affine,nodata=255,compress='deflate')
         with rasterio.open(folder/'summary.tif','w',**profile) as dst:
             display_codes=np.full(codes.shape,255,dtype='uint8')
@@ -352,7 +352,7 @@ def sample_variety_summary(request,run_id):
     try:
         lon=float(request.GET['longitude']);lat=float(request.GET['latitude'])
         if not math.isfinite(lon+lat) or not -180<=lon<=180 or not -90<=lat<=90:raise ValueError('Invalid coordinates.')
-        path=settings.BASE_DIR/'runs'/str(run_id)/'summary.tif'
+        path=runs_root()/str(run_id)/'summary.tif'
         if not path.is_file():return JsonResponse({'error':'This summary is no longer available.'},status=404)
         with rasterio.open(path) as src:
             row,col=src.index(lon,lat)
@@ -361,7 +361,7 @@ def sample_variety_summary(request,run_id):
             tags=src.tags()
         if code==255:return JsonResponse({'status':'outside_africa','message':'This location is outside the African land analysis area.','longitude':lon,'latitude':lat})
         variety_id=tags['variety_id'];months=json.loads(tags['months'])
-        catalogue=load_catalogue(settings.BASE_DIR)
+        catalogue=load_catalogue(settings.BASE_DIR, data_dir=data_root())
         variety=next((v for v in catalogue['records'] if v['id']==variety_id),None)
         if variety is None:raise ValueError('The variety for this result is no longer available in the catalogue.')
         t_low,t_high=map(float,variety['temperature_range']);r_low,r_high=map(float,variety['rainfall_range']);p_low,p_high=map(float,variety['ph_range'])
@@ -398,7 +398,7 @@ def sample_variety_criterion(request,run_id):
     try:
         lon=float(request.GET['longitude']);lat=float(request.GET['latitude'])
         if not math.isfinite(lon+lat) or not -180<=lon<=180 or not -90<=lat<=90: raise ValueError('Invalid coordinates.')
-        path=settings.BASE_DIR/'runs'/str(run_id)/'criterion-range.tif'
+        path=runs_root()/str(run_id)/'criterion-range.tif'
         if not path.is_file(): return JsonResponse({'error':'This criterion result is no longer available.'},status=404)
         with rasterio.open(path) as src:
             row,col=src.index(lon,lat)
@@ -434,7 +434,7 @@ def compute(request):
         if p.get('acknowledge') is not True:raise ValueError('Acknowledge the exploratory status.')
         values,affine,_,row,col,step,_=dataset();reference=point(lon,lat)
         score=monthly_similarity(reference,values,months,weights,coefficients)
-        identifier=uuid.uuid4();folder=settings.BASE_DIR/'runs'/str(identifier);folder.mkdir(parents=True)
+        identifier=uuid.uuid4();folder=runs_root()/str(identifier);folder.mkdir(parents=True)
         with rasterio.open(folder/'similarity.tif','w',driver='GTiff',height=score.shape[0],width=score.shape[1],count=1,dtype='float32',crs='EPSG:4326',transform=affine,nodata=-9999,compress='deflate') as dst:
             dst.write(np.where(np.isfinite(score),score,-9999).astype('float32'),1)
             dst.update_tags(period='1991-2020',method='weighted c/(c+monthly RMSE)',status='exploratory sampled-grid demonstration')

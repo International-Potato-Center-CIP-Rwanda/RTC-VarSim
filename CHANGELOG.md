@@ -1,6 +1,11 @@
 # RTC VarSim — Changelog
 
-## Unreleased
+## RTC VarSim v1.1.0 — 2026-12-02
+
+- Add production settings, external data/output paths, environment examples and WhiteNoise asset serving with DEBUG disabled.
+- Add pinned dependencies, Linux Gunicorn and Windows Waitress commands, and an optional non-root Docker image.
+- Add read-only runtime inventory/bundle creation, SHA-256 verification, safe installation and readiness checks. Runtime data travel separately by OneDrive; internal catalogues are isolated and the server must remain private.
+- Add deployment tests and CIP handover instructions. Research calculations and original data remain unchanged. The v1.0.0 tag is preserved.
 
 - Correct the published release status and remove the local preparation-folder reference from documentation. The v1.0.0 tag remains unchanged.
 

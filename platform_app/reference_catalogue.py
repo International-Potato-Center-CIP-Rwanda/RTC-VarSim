@@ -48,11 +48,12 @@ def _complete_ranges(record):
     return True
 
 
-def load_catalogue(base, tolerance=None):
+def load_catalogue(base, tolerance=None, data_dir=None):
     """Compose an effective catalogue in memory from tolerance data, the public Rwanda guide and an optional authorized internal RAB overlay; preserve previous values and never rewrite source JSON."""
     base = Path(base)
+    data = Path(data_dir) if data_dir is not None else base / 'data'
     if tolerance is None:
-        tolerance = json.loads((base / 'data/catalogue.json').read_text(encoding='utf-8'))
+        tolerance = json.loads((data / 'catalogue.json').read_text(encoding='utf-8'))
     result = copy.deepcopy(tolerance)
     records = result['records']
     for record in records:
@@ -68,7 +69,7 @@ def load_catalogue(base, tolerance=None):
         }
         record['reference_only'] = False
 
-    public_path = base / 'data/reference' / PUBLIC_REFERENCE
+    public_path = data / 'reference' / PUBLIC_REFERENCE
     if public_path.is_file():
         guide = json.loads(public_path.read_text(encoding='utf-8'))
         for reference in guide['records']:
@@ -110,7 +111,7 @@ def load_catalogue(base, tolerance=None):
 
     # This internal file is deliberately absent from the clean Git copy.
     # Its absence never grants permission to embed its contents in code.
-    internal_path = base / 'data/reference' / INTERNAL_REFERENCE
+    internal_path = data / 'reference' / INTERNAL_REFERENCE
     if internal_path.is_file():
         internal = json.loads(internal_path.read_text(encoding='utf-8'))
         for reference in internal['records']:
